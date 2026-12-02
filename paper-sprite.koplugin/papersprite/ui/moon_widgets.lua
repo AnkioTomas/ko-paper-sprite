@@ -5,7 +5,8 @@
   postcards 明信片：「最近列表」或「迷你墙」两种模式（组件设置里切换）；点某张打开那张，点空白打开明信片墙
   cabinet   纪念物柜：已收集特产图标 + 数量（n/总数）；点按打开特产柜
 尺寸档位 小 / 中 / 大 在组件设置里选，决定默认高度与行数。
-图片走 ui/compose 的合成缓存；每次绘制前比对数据签名，变了才重建。月读主题不可用时回落朴素样式。
+图片走 ui/compose 的合成缓存。明信片和纪念物柜仍在绘制前比对签名。
+阁楼不在绘制里结算：60 秒查一次，变了才重建。月读主题不可用时回落朴素样式。
 --]]
 --- 去边框去底色：拷一份主题样式，border / bg / shadow 全关（靠留白 / 细分隔线区分，底色关掉好融入月读首页背景）
 local function noBorder(style)
@@ -161,6 +162,35 @@ local function watcher(build, sig0)
     end
 end
 
+--- 阁楼结算不进 paintTo。签名 60 秒查一次，变了才换控件。
+--- 首页重建会 free 旧控件，定时器必须停，否则旧闭包继续结算。
+local ATTIC_REFRESH_SEC = 60
+
+local function armAtticRefresh(box, refresh)
+    local ok_ui, UIManager = pcall(require, "ui/uimanager")
+    if not ok_ui or type(UIManager) ~= "table" or type(UIManager.scheduleIn) ~= "function" then
+        return box
+    end
+    local function tick()
+        if box._attic_dead then return end
+        local ok, new = pcall(refresh)
+        if ok and new then
+            box[1] = new.content
+            box.rects = new.rects
+            pcall(function() UIManager:setDirty("all", "ui") end)
+        end
+        if not box._attic_dead then UIManager:scheduleIn(ATTIC_REFRESH_SEC, tick) end
+    end
+    local orig_free = box.free
+    function box:free()
+        self._attic_dead = true
+        pcall(function() UIManager:unschedule(tick) end)
+        if orig_free then return orig_free(self) end
+    end
+    UIManager:scheduleIn(ATTIC_REFRESH_SEC, tick)
+    return box
+end
+
 ------------------------------------------------------------------ 阁楼
 local function atticHeights(T, w)
     local inner = w - padOf(T) * 2 - borderOf(T) * 2
@@ -213,7 +243,7 @@ function M.atticBuild(w, h)
         return card(T, w, h, body), {}, sig
     end
     local content, rects, sig = build()
-    return tappable(w, h, content, rects, function() M.open("attic") end, watcher(build, sig))
+    return armAtticRefresh(tappable(w, h, content, rects, function() M.open("attic") end), watcher(build, sig))
 end
 
 ------------------------------------------------------------------ 明信片
