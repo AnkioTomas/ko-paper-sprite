@@ -152,6 +152,7 @@ end
 local function addCards(list) for _, c in ipairs(list) do Vault.cardAdd(c) end end
 local function logs() local t = Vault.logList() return t end
 
+package.loaded["libs/libkoreader-lfs"] = { attributes = function(path) return io.open(path, "rb") and "file" or nil end }
 fakeShelf()
 -- 1. 打开，收拾行囊
 local Game = require("papersprite.game")
@@ -1107,6 +1108,7 @@ do -- 玩法扩展：委托 / 招待 / 成就 / 读书
             return { decode = function() return { items = { { drawer = "" , text = "书签" }, { drawer = "lighten", text = "划过的一句" } } } end }
         end
         package.preload["utils.paths"] = function() return { coverPath = function(id) return "/cache/" .. id .. ".png" end } end
+        package.loaded["libs/libkoreader-lfs"] = nil
         package.preload["libs/libkoreader-lfs"] = function()
             return { attributes = function(path) return path == "/cache/a.png" and "file" or nil end }
         end
@@ -1575,6 +1577,8 @@ do -- 玩法扩展：委托 / 招待 / 成就 / 读书
     resetVault() Vault.set("souvenirs", "ad_slip", 1)
     H.saved.visitor = { id = "inkbug", pose = "", until_at = 1e12 }
     require("papersprite.core.shelf").add({ title = "封面书", at = 1, cover = "/covers/book-id.png" })
+    require("papersprite.core.shelf").add({ title = "封面书2", at = 2, cover = "/tmp/papersprite-cover-spec.png" })
+    package.loaded["libs/libkoreader-lfs"] = { attributes = function(path) return io.open(path, "rb") and "file" or nil end }
     local gu = Game.new(H.host):show()
     gu:go("achievements")
     local first_achievement = H.view.shelf.cells[1]
@@ -1582,7 +1586,13 @@ do -- 玩法扩展：委托 / 招待 / 成就 / 读书
         and first_achievement.meta:find("0 / 1", 1, true)
         and first_achievement.meta:find("灵感 +3", 1, true), "locked achievements show their own art, progress, and reward")
     gu:go("bookwall")
-    assert(H.view.shelf.cells[1].file == "/covers/book-id.png", "book wall forwards saved cover paths")
+    local cover_fh = io.open("/tmp/papersprite-cover-spec.png", "wb") cover_fh:write("x") cover_fh:close()
+    gu:go("bookwall")
+    local by_title = {}
+    for _, c in ipairs(H.view.shelf.cells) do by_title[c.title] = c end
+    os.remove("/tmp/papersprite-cover-spec.png")
+    assert(by_title["封面书2"].file == "/tmp/papersprite-cover-spec.png", "book wall forwards existing cover paths")
+    assert(by_title["封面书"].file == nil, "book wall drops covers whose file is gone")
     for _, pg in ipairs({ "quests", "achievements", "bookwall", "guest_here" }) do gu:go(pg) assert(H.view.title, pg) end
     gu:close()
 end

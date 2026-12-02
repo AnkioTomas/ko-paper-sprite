@@ -1171,13 +1171,28 @@ function Game:_bookwall()
     local s = self.state
     local Quests = require("papersprite.data.quests")
     local Shelf = require("papersprite.core.shelf")
+    local lfs = require("libs/libkoreader-lfs")
+    local MoonBooks = require("papersprite.core.moon_books")
+    self._cover_tried = self._cover_tried or {}
     local total = Shelf.count()
     local first, pager, per = self:_pager("book", total, 6)
     local rows = Shelf.page(first - 1, per)
     local cells = {}
     for _, b in ipairs(rows) do
         local tag = b.tag and Quests.TAG_NAME[b.tag]
-        cells[#cells + 1] = { icon = "items/pocket_dict.png", file = b.cover, title = b.title, check = true,
+        -- 月读清缓存会删封面文件，库里的路径可能已失效；缺文件时 ImageWidget 画棋盘格
+        local cover = b.cover and lfs.attributes(b.cover, "mode") == "file" and b.cover or nil
+        if not cover then
+            cover = MoonBooks.cover(b.id)
+            if not cover and b.id and not self._cover_tried[b.id] then
+                self._cover_tried[b.id] = true
+                local page = self.page
+                pcall(MoonBooks.refetchCover, b.id, function()
+                    if self.page == page and not self.hidden then self:render() end
+                end)
+            end
+        end
+        cells[#cells + 1] = { icon = "items/pocket_dict.png", file = cover, title = b.title, check = true,
             meta = (b.at and b.at > 0 and os.date("%Y-%m-%d", b.at) or "") .. (tag and ((b.at and b.at > 0 and "　·　" or "") .. T("这本书把阿页往「%s」带", tag)) or ""),
             caption = b.thought or T("阿页还在慢慢想这本书。") }
     end
