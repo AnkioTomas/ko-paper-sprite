@@ -27,6 +27,44 @@ function M.idOf(source_id, stable_id)
     return "moon:" .. source_id .. ":" .. stable_id
 end
 
+local function splitId(id)
+    if type(id) ~= "string" then return end
+    return id:match("^moon:([^:]+):(.+)$")
+end
+
+--- 月读封面缓存里这本书现在有没有封面；id 不是月读身份或没有文件返回 nil。
+function M.cover(id)
+    local source_id, stable_id = splitId(id)
+    if not source_id then return end
+    local ok, Paths = pcall(require, "utils.paths")
+    if not ok then return end
+    local path = Paths.coverPath(stable_id, source_id)
+    if require("libs/libkoreader-lfs").attributes(path, "mode") == "file" then return path end
+end
+
+--- 封面缓存被清掉后，按月读库里的封面地址（没有则问属主源）联网重拉，落回月读封面缓存。
+--- 立即返回；联网失败 / 没有地址时 cb 不会被调用，成功后 cb(path)。
+function M.refetchCover(id, cb)
+    local source_id, stable_id = splitId(id)
+    local DB = source_id and openDB()
+    if not DB or not require("ui/network/manager"):isConnected() then return end
+    local row = firstRow(DB, "SELECT cover FROM books WHERE source_id = ? AND stable_id = ? LIMIT 1;", { source_id, stable_id })
+    if not row then return end
+    local book = { source_id = source_id, stable_id = stable_id }
+    local req = type(row[1]) == "string" and row[1]:match("^https?://") and { url = row[1] } or nil
+    if not req then
+        local owner = require("source.registry").resolve(source_id)
+        req = owner and type(owner.coverRequest) == "function" and owner:coverRequest(book) or nil
+    end
+    if type(req) ~= "table" or type(req.url) ~= "string" or not req.url:match("^https?://") then return end
+    require("ui.themes.widgets.image").fetchAsync(req.url, req.headers, function(path)
+        if not path then return end
+        require("ui.widgets.book").persistCover(book, path)
+        local landed = M.cover(id)
+        if landed then cb(landed) end
+    end)
+end
+
 --- 书里用户划的第一句（月读 notes 表按章存 JSON 快照）。没有就 nil。
 local function firstQuote(DB, source_id, stable_id)
     local ok, json = pcall(require, "json")
