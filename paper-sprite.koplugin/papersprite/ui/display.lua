@@ -267,12 +267,31 @@ local function applyFast(bb, mode, kind, w, h, stride)
         if mode ~= M.EINK_COLOR then
             return false
         end
+        -- 与 M.einkColor 同一公式，手工内联：整图逐像素，函数调用与多返回值在设备上占大头。
+        local floor, band = math.floor, require("bit").band
+        local sat, lo, span, levels = EINK_SAT, EINK_MID_LO, EINK_MID_SPAN, EINK_LEVELS
+        local function quant(c, yv, bayer)
+            c = lo + (yv + (c - yv) * sat) * span / 255
+            local v = c / 255 * levels
+            local base = floor(v)
+            if base >= levels then return 255 end
+            if (v - base) * 16 > bayer then base = base + 1 end
+            local out = base * 255 / levels
+            return out < 0 and 0 or (out > 255 and 255 or floor(out + 0.5))
+        end
+        local thr = {}
+        for i = 0, 15 do
+            thr[i] = B4[floor(i / 4) + 1][i % 4 + 1] + 0.5
+        end
         for y = 0, h - 1 do
             local row = ptr + y * stride
+            local yb = band(y, 3) * 4
             for x = 0, w - 1 do
                 local p = row + x * 4
-                local r, g, b = einkColor(p[0], p[1], p[2], x, y)
-                p[0], p[1], p[2] = r, g, b
+                local r, g, b = p[0], p[1], p[2]
+                local yv = 0.299 * r + 0.587 * g + 0.114 * b
+                local bayer = thr[yb + band(x, 3)]
+                p[0], p[1], p[2] = quant(r, yv, bayer), quant(g, yv, bayer), quant(b, yv, bayer)
                 -- p[3] alpha 保持不变
             end
         end
