@@ -1174,6 +1174,7 @@ function Game:_bookwall()
     local lfs = require("libs/libkoreader-lfs")
     local MoonBooks = require("papersprite.core.moon_books")
     self._cover_tried = self._cover_tried or {}
+    self._cover_pending = self._cover_pending or 0
     local total = Shelf.count()
     local first, pager, per = self:_pager("book", total, 6)
     local rows = Shelf.page(first - 1, per)
@@ -1187,9 +1188,17 @@ function Game:_bookwall()
             if not cover and b.id and not self._cover_tried[b.id] then
                 self._cover_tried[b.id] = true
                 local page = self.page
-                pcall(MoonBooks.refetchCover, b.id, function()
-                    if self.page == page and not self.hidden then self:render() end
+                self._cover_pending = self._cover_pending + 1 -- 回调可能同步触发，先占位
+                local ok, started = pcall(MoonBooks.refetchCover, b.id, function(path)
+                    self._cover_pending = self._cover_pending - 1
+                    self._cover_landed = self._cover_landed or path ~= nil
+                    -- 一页最多 6 本，等全部结束只重画一次（墨水屏重画贵）
+                    if self._cover_pending == 0 and self._cover_landed then
+                        self._cover_landed = false
+                        if self.page == page and not self.hidden then self:render() end
+                    end
                 end)
+                if not (ok and started) then self._cover_pending = self._cover_pending - 1 end
             end
         end
         cells[#cells + 1] = { icon = "items/pocket_dict.png", file = cover, title = b.title, check = true,

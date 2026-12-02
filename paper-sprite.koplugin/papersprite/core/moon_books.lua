@@ -43,7 +43,7 @@ function M.cover(id)
 end
 
 --- 封面缓存被清掉后，按月读库里的封面地址（没有则问属主源）联网重拉，落回月读封面缓存。
---- 立即返回；联网失败 / 没有地址时 cb 不会被调用，成功后 cb(path)。
+--- 发起了下载返回 true，之后 cb(path|nil) 必被调用一次（失败为 nil）；没发起（离线 / 没地址）返回 nil，cb 不会被调用。
 function M.refetchCover(id, cb)
     local source_id, stable_id = splitId(id)
     local DB = source_id and openDB()
@@ -58,11 +58,10 @@ function M.refetchCover(id, cb)
     end
     if type(req) ~= "table" or type(req.url) ~= "string" or not req.url:match("^https?://") then return end
     require("ui.themes.widgets.image").fetchAsync(req.url, req.headers, function(path)
-        if not path then return end
-        require("ui.widgets.book").persistCover(book, path)
-        local landed = M.cover(id)
-        if landed then cb(landed) end
+        if path then require("ui.widgets.book").persistCover(book, path) end
+        cb(path and M.cover(id))
     end)
+    return true
 end
 
 --- 书里用户划的第一句（月读 notes 表按章存 JSON 快照）。没有就 nil。
