@@ -302,14 +302,14 @@ return {
     features = { setting = { entries = settingEntries }, lockscreen = "papersprite.ui.lock_card", panel = { actions = function()
         local P = require("papersprite.ui.read_prefs")
         return { {
-            id = "attic", scope = "desktop", title = _("阿页"), icon = "home",
+            id = "attic", scope = "desktop", title = _("阿页"), category = _("阿页"), icon = "home",
             run = function() pcall(function() require("papersprite.ui.moon_widgets").open("attic") end) end,
         }, {
-            id = "disturb", scope = "reader", title = _("允许打扰"), icon = "mail", keep_open = true,
+            id = "disturb", scope = "reader", title = _("允许打扰"), category = _("阿页"), icon = "mail", keep_open = true,
             active = function() return P.disturb() end,
             run = function() P.toggleDisturb() end,
         }, {
-            id = "companion", scope = "reader", title = _("伴读"), icon = "menu_book", keep_open = true,
+            id = "companion", scope = "reader", title = _("伴读"), category = _("阿页"), icon = "menu_book", keep_open = true,
             active = function() return P.companion() end,
             label = function() return P.companion() and P.cornerName() or nil end,
             run = function() P.toggleCompanion() end,
@@ -317,21 +317,21 @@ return {
                 chooseCompanionSetting(_("伴读位置"), cornerOptions(), P.corner(), P.setCorner)
             end,
         }, {
-            id = "companion_size", scope = "reader", title = _("伴读大小"), icon = "photo_size_select_large", keep_open = true,
+            id = "companion_size", scope = "reader", title = _("伴读大小"), category = _("阿页"), icon = "photo_size_select_large", keep_open = true,
             active = function() return P.companion() end,
             label = function() return P.sizeName() end,
             run = function()
                 chooseCompanionSetting(_("伴读大小"), sizeOptions(), P.size(), P.setSize)
             end,
         }, {
-            id = "companion_fade", scope = "reader", title = _("伴读透明度"), icon = "opacity", keep_open = true,
+            id = "companion_fade", scope = "reader", title = _("伴读透明度"), category = _("阿页"), icon = "opacity", keep_open = true,
             active = function() return P.companion() end,
             label = function() return P.fadeName() end,
             run = function()
                 chooseCompanionFade(P.setFade)
             end,
         }, {
-            id = "companion_static", scope = "reader", title = _("静态伴读"), icon = "chair", keep_open = true,
+            id = "companion_static", scope = "reader", title = _("静态伴读"), category = _("阿页"), icon = "chair", keep_open = true,
             active = function() return P.companion() and P.static() end,
             run = function() P.toggleStatic() end,
         } }
