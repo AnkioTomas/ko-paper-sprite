@@ -97,13 +97,38 @@ local function cornerOptions()
     return options
 end
 
-local function sizeOptions()
+-- 月读数值调节框：伴读大小，百分比，100% 为默认。
+local function chooseCompanionSize(on_select)
     local P = require("papersprite.ui.read_prefs")
-    local options = {}
-    for _idx, value in ipairs({ "s", "m", "l" }) do
-        options[#options + 1] = { value = value, text = _(P.SIZE_NAME[value]) }
-    end
-    return options
+    local selected = P.size()
+    require("ui.themes.widgets.spin"):new{
+        title = _("伴读大小"),
+        fields = { {
+            value = selected, min = P.SIZE_MIN, max = P.SIZE_MAX, step = P.SIZE_STEP,
+            format = function(v) return v .. "%" end,
+        } },
+        callback = function(value)
+            if value == nil or value == selected then return end
+            on_select(value)
+        end,
+    }:show()
+end
+
+-- 设置页里的大小预览：按阅读页同样的比例画一张阿页。
+local function sizePreview(iw)
+    local P = require("papersprite.ui.read_prefs")
+    local Screen = require("device").screen
+    local h = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * P.sizeScale())
+    h = math.max(1, math.min(h, iw - 16))
+    local pad = 8
+    local CenterContainer = require("ui/widget/container/centercontainer")
+    local ImageWidget = require("ui/widget/imagewidget")
+    local Geom = require("ui/geometry")
+    local file = require("papersprite.host.interface").pluginDir() .. "/assets/sprite/chair_read.png"
+    return CenterContainer:new{
+        dimen = Geom:new{ w = iw, h = h + pad * 2 },
+        ImageWidget:new{ file = file, width = h, height = h, scale_factor = 0, alpha = true },
+    }
 end
 
 -- 月读单选列表（带 radio），用于设置页和快捷面板。
@@ -239,17 +264,20 @@ local function settingEntries(desktop)
                     end,
                     function(iw)
                         local P = require("papersprite.ui.read_prefs")
-                        return Row.choice({
-                            width = iw, icon = "photo_size_select_large",
+                        return Row.widget({
+                            width = iw, kind = "nav", icon = "photo_size_select_large",
                             title = _("伴读大小"),
-                            subtitle = _("选择阿页的大小：大、中、小"),
-                            items = sizeOptions(), current = P.size(),
-                            on_select = function(value)
-                                P.setSize(value)
-                                desktop:updateView()
+                            subtitle = _("用数值调节框调整百分比，100% 为默认大小"),
+                            status = P.sizeName(), status_on = true,
+                            callback = function()
+                                chooseCompanionSize(function(value)
+                                    P.setSize(value)
+                                    desktop:updateView()
+                                end)
                             end,
                         })
                     end,
+                    function(iw) return sizePreview(iw) end,
                     function(iw)
                         local P = require("papersprite.ui.read_prefs")
                         return Row.widget({
@@ -321,7 +349,7 @@ return {
             active = function() return P.companion() end,
             label = function() return P.sizeName() end,
             run = function()
-                chooseCompanionSetting(_("伴读大小"), sizeOptions(), P.size(), P.setSize)
+                chooseCompanionSize(P.setSize)
             end,
         }, {
             id = "companion_fade", scope = "reader", title = _("伴读透明度"), category = _("阿页"), icon = "opacity", keep_open = true,

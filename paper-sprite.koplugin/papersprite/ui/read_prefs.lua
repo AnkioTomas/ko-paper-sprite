@@ -5,10 +5,10 @@ local P = {}
 local CORNERS = { "sw", "se", "nw", "ne" }
 P.CORNER_NAME = { sw = "左下", se = "右下", nw = "左上", ne = "右上" }
 
--- 伴读大小：占短边的比例，大 = 旧版固定值，默认大，老用户不变。
-local SIZES = { "s", "m", "l" }
-P.SIZE_SCALE = { s = 0.16, m = 0.22, l = 0.28 }
-P.SIZE_NAME = { s = "小", m = "中", l = "大" }
+-- 伴读大小：百分比，100% = 短边的 28%（旧版「大」，默认，老用户不变）。
+P.SIZE_BASE = 0.28
+P.SIZE_MIN, P.SIZE_MAX, P.SIZE_STEP = 30, 200, 5
+local LEGACY_SIZE = { s = 57, m = 79, l = 100 }
 
 -- 宿主无状态，伴读每帧要读好几个设置：共用一个实例。
 local host
@@ -39,13 +39,27 @@ function P.cornerName()
     return require("papersprite.l10n")(P.CORNER_NAME[P.corner()] or "左下")
 end
 
+local function clampSize(n)
+    n = math.floor(n)
+    if n < P.SIZE_MIN then return P.SIZE_MIN end
+    if n > P.SIZE_MAX then return P.SIZE_MAX end
+    return n
+end
+
+-- 兼容旧版 "s" / "m" / "l"。
 function P.size()
-    local v = P.get("companion_size", "l")
-    return P.SIZE_SCALE[v] and v or "l"
+    local v = P.get("companion_size", 100)
+    if LEGACY_SIZE[v] then return LEGACY_SIZE[v] end
+    local n = tonumber(v)
+    return n and clampSize(n) or 100
+end
+
+function P.sizeScale(percent)
+    return P.SIZE_BASE * (percent or P.size()) / 100
 end
 
 function P.sizeName()
-    return require("papersprite.l10n")(P.SIZE_NAME[P.size()])
+    return string.format("%d%%", P.size())
 end
 
 function P.fade()
@@ -113,14 +127,12 @@ function P.setCorner(corner)
 end
 
 function P.setSize(size)
-    for _, value in ipairs(SIZES) do
-        if value == size then
-            P.set("companion_size", value)
-            refresh()
-            return
-        end
+    local n = tonumber(size)
+    if not n then
+        error("invalid companion size: " .. tostring(size))
     end
-    error("invalid companion size: " .. tostring(size))
+    P.set("companion_size", clampSize(n))
+    refresh()
 end
 
 function P.setFade(fade)

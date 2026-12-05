@@ -53,7 +53,7 @@ function M.seat(view, corner, size)
         local Screen = require("device").screen
         vw, vh = Screen:getWidth(), Screen:getHeight()
     end
-    local sh = math.floor(math.min(vw, vh) * Prefs.SIZE_SCALE[size or Prefs.size()])
+    local sh = math.floor(math.min(vw, vh) * Prefs.sizeScale(size))
     local edge = math.floor(math.min(vw, vh) * 0.035)
     local top = math.max(edge, math.floor(vh * 0.055))
     local sx = (corner == "se" or corner == "ne") and (vw - sh - edge) or edge
@@ -77,11 +77,11 @@ local function rememberFade(key, value)
     faded[key] = value
 end
 
-local function fadedBB(name, h)
+local function fadedBB(name, h, mirror)
     local opacity = math.floor((100 - Prefs.fade()) * 255 / 100)
     if opacity <= 0 then return nil end
     local Display = require("papersprite.ui.display")
-    local key = name .. ":" .. h .. ":" .. opacity .. ":" .. Display.mode()
+    local key = name .. ":" .. h .. ":" .. opacity .. ":" .. Display.mode() .. (mirror and ":m" or "")
     if faded[key] ~= nil then return faded[key] or nil end
     local img = sprite(name, h)
     if not img then rememberFade(key, false) return nil end
@@ -99,7 +99,7 @@ local function fadedBB(name, h)
     local mode = Display.mode()
     for py = 0, size.h - 1 do
         for px = 0, size.w - 1 do
-            local pix = src:getPixel(ox + px, oy + py)
+            local pix = src:getPixel(ox + (mirror and (size.w - 1 - px) or px), oy + py)
             if color then
                 local c = pix:getColorRGB32()
                 local a = c:getAlpha()
@@ -137,8 +137,8 @@ local function fadedBB(name, h)
     return faded[key]
 end
 
-local function paintSprite(bb, name, sx, sy, sh)
-    local src = fadedBB(name, sh)
+local function paintSprite(bb, name, sx, sy, sh, mirror)
+    local src = fadedBB(name, sh, mirror)
     if not src then return end
     local w, h = src.bb:getWidth(), src.bb:getHeight()
     if src.straight then
@@ -153,7 +153,8 @@ local companion = {}
 local function paintCompanion(self, bb, x, y)
     if not Prefs.companion() then return end
     local f = M.flags
-    local sx, sy, sh = M.seat(self.view, Prefs.corner())
+    local corner = Prefs.corner()
+    local sx, sy, sh = M.seat(self.view, corner)
     local name = "chair_read"
     if f.away then
         name = "chair_empty"
@@ -166,7 +167,8 @@ local function paintCompanion(self, bb, x, y)
         end
     end
     M.last_name = name
-    paintSprite(bb, name, x + sx, y + sy, sh)
+    -- 素材朝左；坐在左边时翻成朝右，面向页面而不是面壁。
+    paintSprite(bb, name, x + sx, y + sy, sh, corner == "sw" or corner == "nw")
 end
 
 function companion:paintTo(bb, x, y)
